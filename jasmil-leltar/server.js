@@ -29,6 +29,7 @@ app.use('/api/products', require('./routes/products'));
 app.use('/api/boxes', require('./routes/boxes'));
 app.use('/api/placements', require('./routes/placements'));
 app.use('/api/inventory', require('./routes/inventory'));
+app.use('/api/receipts', require('./routes/receipts'));
 // Ez a router két erőforrás-útvonalat is definiál (boxes/:id/recount/... és
 // box-recounts/...), ezért gyökér szinten ('/api') van felfűzve, nem egy
 // fix előtaggal, mint a többi.

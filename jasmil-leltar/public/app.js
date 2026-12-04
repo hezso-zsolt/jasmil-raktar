@@ -46,12 +46,13 @@ function el(tag, attrs = {}, children = []) {
 
 const VIEW_TITLES = {
   search: 'Raktári keresés',
-  inventory: 'Leltár / átvétel',
+  inventory: 'Leltár',
   placement: 'Elhelyezés',
   boxes: 'Dobozok',
   products: 'Termékek',
   watchlist: 'Termékfigyelő',
   orders: 'Rendelések',
+  receipts: 'Átvétel',
   importexport: 'Import / export',
   invoices: 'Számlák',
   kvikkstats: 'Kvikk statisztika',
@@ -75,6 +76,7 @@ function showView(name) {
   if (name === 'invoices') loadInvoices();
   if (name === 'inventory') { showSessionList(); loadSessions(); }
   if (name === 'placement') refreshBoxDatalist();
+  if (name === 'receipts') { showReceiptList(); loadReceipts(); }
 }
 
 document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -167,6 +169,11 @@ function routeGlobalScan(code) {
 
   if (view === 'inventory' && currentSessionId) {
     fillAndSubmit('inv-scan', code);
+    return;
+  }
+
+  if (view === 'receipts' && currentReceiptId && currentReceiptOpen) {
+    fillAndSubmit('rc-scan', code);
     return;
   }
 
@@ -3586,3 +3593,272 @@ api('GET', '/api/kvikk/internal-token')
 function kvikkAuthHeader() {
   return kvikkInternalToken ? { Authorization: `Bearer ${kvikkInternalToken}` } : {};
 }
+
+// =====================================================================
+// ÁTVÉTEL — beérkezett szállítmány ellenőrzése a szállítólevél szerint
+// =====================================================================
+
+let currentReceiptId = null;
+let currentReceiptOpen = false;
+let currentRcFilter = 'all';
+
+const RC_FILTER_LABELS = {
+  all: 'Összes',
+  unchecked: 'Még nincs beolvasva',
+  ok: 'Rendben',
+  short: 'Hiány',
+  over: 'Többlet / nem várt',
+  toplace: 'Elhelyezésre vár',
+};
+
+function rcMatches(it, f) {
+  switch (f) {
+    case 'unchecked': return !it.checked && it.expected_qty > 0;
+    case 'ok': return it.checked && it.difference === 0;
+    case 'short': return it.checked && it.difference < 0;
+    case 'over': return it.difference > 0;
+    case 'toplace': return it.to_place > 0;
+    default: return true;
+  }
+}
+
+function showReceiptList() {
+  document.getElementById('receipt-list').classList.remove('hidden');
+  document.getElementById('receipt-detail').classList.add('hidden');
+  currentReceiptId = null;
+  currentReceiptOpen = false;
+}
+
+async function loadReceipts() {
+  try {
+    const [receipts, imports] = await Promise.all([
+      api('GET', '/api/receipts'),
+      api('GET', '/api/receipts/imports'),
+    ]);
+    const sel = document.getElementById('rc-import');
+    sel.innerHTML = '';
+    sel.appendChild(el('option', { value: '' }, '— korábbi import kiválasztása —'));
+    imports.forEach((imp) => sel.appendChild(el('option', { value: String(imp.id) },
+      `${imp.created_at} · ${imp.file_name || 'import'} · ${imp.rows_total} sor, +${imp.stock_added} db`)));
+
+    const tbody = document.querySelector('#receipts-table tbody');
+    tbody.innerHTML = '';
+    receipts.forEach((r) => {
+      const s = r.summary;
+      const diff = s.counted - s.expected;
+      tbody.appendChild(el('tr', {}, [
+        el('td', {}, el('a', { href: '#', onclick: (e) => { e.preventDefault(); openReceipt(r.id); } }, r.name)),
+        el('td', {}, el('span', { class: `tag ${r.status === 'nyitott' ? 'tag-warn' : 'tag-neutral'}` }, r.status === 'nyitott' ? 'nyitott' : 'lezárt')),
+        el('td', { class: 'mono' }, r.created_local || r.created_at),
+        el('td', { class: 'mono' }, String(s.lines)),
+        el('td', { class: 'mono' }, `${s.expected} / ${s.counted}`),
+        el('td', {}, el('span', { class: `tag ${diff === 0 ? 'tag-neutral' : diff < 0 ? 'tag-bad' : 'tag-ok'}` }, (diff > 0 ? '+' : '') + diff)),
+        el('td', { class: 'mono' }, String(s.to_place)),
+        el('td', {}, [
+          el('button', { class: 'btn btn-ghost btn-small', onclick: () => openReceipt(r.id) }, 'Megnyitás'),
+          el('button', { class: 'btn btn-danger-outline btn-small', onclick: () => deleteReceipt(r) }, 'Törlés'),
+        ]),
+      ]));
+    });
+    if (!receipts.length) {
+      tbody.appendChild(el('tr', {}, el('td', { colspan: '8', class: 'hint' }, 'Még nincs átvétel.')));
+    }
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+async function deleteReceipt(r) {
+  if (!window.confirm(`Törlöd a(z) "${r.name}" átvételt? A beolvasások elvesznek, a készlet nem változik.`)) return;
+  try {
+    await api('DELETE', `/api/receipts/${r.id}`);
+    toast('Átvétel törölve.');
+    loadReceipts();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+document.getElementById('btn-new-receipt').addEventListener('click', async () => {
+  const fileInput = document.getElementById('rc-file');
+  const importId = document.getElementById('rc-import').value;
+  const name = document.getElementById('rc-name').value.trim();
+  const resultBox = document.getElementById('rc-create-result');
+  if (!fileInput.files.length && !importId) return toast('Válassz egy korábbi importot, vagy tölts fel egy CSV fájlt.', 'err');
+  const fd = new FormData();
+  if (fileInput.files.length) fd.append('file', fileInput.files[0]);
+  else fd.append('import_id', importId);
+  fd.append('name', name);
+  try {
+    const res = await fetch('/api/receipts', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Hiba az átvétel indításakor.');
+    resultBox.className = 'scan-feedback ok';
+    resultBox.textContent = `✓ Átvétel létrehozva: ${data.summary.lines} tétel, ${data.summary.expected} db várható.`
+      + (data.summary.unknown ? ` Figyelem: ${data.summary.unknown} cikkszám nincs a termékek között, előbb importáld őket.` : '')
+      + (data.skipped.length ? ` Kihagyott sorok: ${data.skipped.length}.` : '');
+    fileInput.value = '';
+    document.getElementById('rc-name').value = '';
+    openReceipt(data.receipt.id);
+  } catch (err) {
+    resultBox.className = 'scan-feedback err';
+    resultBox.textContent = err.message;
+  }
+});
+
+document.getElementById('btn-back-receipts').addEventListener('click', () => { showReceiptList(); loadReceipts(); });
+
+async function openReceipt(id) {
+  currentReceiptId = id;
+  currentRcFilter = 'all';
+  document.querySelectorAll('#rc-filters .chip').forEach((c) => c.classList.toggle('active', c.dataset.rcFilter === 'all'));
+  document.getElementById('receipt-list').classList.add('hidden');
+  document.getElementById('receipt-detail').classList.remove('hidden');
+  document.getElementById('rc-last').innerHTML = '';
+  document.getElementById('btn-rc-export').href = `/api/receipts/${id}/export`;
+  await refreshReceipt();
+  const input = document.getElementById('rc-scan');
+  input.value = '';
+  if (currentReceiptOpen) input.focus();
+}
+
+async function refreshReceipt() {
+  if (!currentReceiptId) return;
+  const data = await api('GET', `/api/receipts/${currentReceiptId}`);
+  const { receipt, items, summary: s } = data;
+  currentReceiptOpen = receipt.status === 'nyitott';
+  document.getElementById('rc-scan-panel').classList.toggle('hidden', !currentReceiptOpen);
+  document.getElementById('btn-rc-close').classList.toggle('hidden', !currentReceiptOpen);
+  document.getElementById('rc-title').textContent = `${receipt.name} (${currentReceiptOpen ? 'nyitott' : 'lezárt' + (receipt.stock_corrected ? ', készlet javítva' : '')})`;
+
+  const stats = document.getElementById('rc-stats');
+  stats.innerHTML = '';
+  [
+    ['Várt darab', s.expected],
+    ['Beolvasott darab', s.counted],
+    ['Még nincs beolvasva (tétel)', s.unchecked],
+    ['Hiányos tétel', s.short],
+    ['Többlet / nem várt tétel', s.over],
+    ['Elhelyezésre vár (db)', s.to_place],
+  ].forEach(([label, num]) => stats.appendChild(el('div', { class: 'stat-box' }, [
+    el('div', { class: 'num' }, String(num)),
+    el('div', { class: 'label' }, label),
+  ])));
+
+  document.querySelectorAll('#rc-filters .chip').forEach((chip) => {
+    const f = chip.dataset.rcFilter;
+    chip.textContent = `${RC_FILTER_LABELS[f]} (${items.filter((it) => rcMatches(it, f)).length})`;
+  });
+
+  const visible = items.filter((it) => rcMatches(it, currentRcFilter));
+  const tbody = document.querySelector('#rc-items-table tbody');
+  tbody.innerHTML = '';
+  visible.forEach((it) => {
+    const diffTag = !it.checked && it.expected_qty > 0
+      ? el('span', { class: 'tag tag-neutral' }, '—')
+      : it.difference === 0
+        ? el('span', { class: 'tag tag-ok' }, '✓')
+        : el('span', { class: `tag ${it.difference < 0 ? 'tag-bad' : 'tag-warn'}` }, (it.difference > 0 ? '+' : '') + it.difference);
+    tbody.appendChild(el('tr', {}, [
+      el('td', { class: 'mono' }, it.sku),
+      el('td', { class: 'mono' }, it.ean || '—'),
+      el('td', {}, [it.name || '', !it.product_id ? el('span', { class: 'tag tag-bad', style: 'margin-left:6px' }, 'nincs a termékek között') : null,
+        it.expected_qty === 0 ? el('span', { class: 'tag tag-warn', style: 'margin-left:6px' }, 'nem volt a szállítólevélen') : null]),
+      el('td', { class: 'mono' }, String(it.expected_qty)),
+      el('td', { class: 'mono' }, String(it.counted_qty)),
+      el('td', {}, diffTag),
+      el('td', { class: 'mono' }, String(it.placed_since)),
+      el('td', { class: 'mono' }, it.to_place ? el('strong', {}, String(it.to_place)) : '0'),
+      el('td', {}, currentReceiptOpen ? el('button', { class: 'btn btn-ghost btn-small', onclick: () => rcSetQty(it) }, 'Módosítás') : null),
+    ]));
+  });
+  if (!visible.length) {
+    tbody.appendChild(el('tr', {}, el('td', { colspan: '9', class: 'hint' }, 'Nincs a szűrésnek megfelelő tétel.')));
+  }
+}
+
+document.querySelectorAll('#rc-filters .chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    currentRcFilter = chip.dataset.rcFilter;
+    document.querySelectorAll('#rc-filters .chip').forEach((c) => c.classList.toggle('active', c === chip));
+    refreshReceipt();
+  });
+});
+
+function rcSetQty(it) {
+  const value = prompt(`${it.name} — beolvasott mennyiség:`, it.counted_qty);
+  if (value === null) return;
+  const qty = parseInt(value, 10);
+  if (!Number.isInteger(qty) || qty < 0) return toast('Érvénytelen mennyiség.', 'err');
+  api('POST', `/api/receipts/${currentReceiptId}/set`, { item_id: it.id, counted_qty: qty })
+    .then(() => { toast(`${it.name}: ${qty} db rögzítve.`); refreshReceipt(); })
+    .catch((err) => toast(err.message, 'err'));
+}
+
+function renderRcLast(it, note) {
+  const box = document.getElementById('rc-last');
+  box.innerHTML = '';
+  const diffText = it.difference === 0 ? 'stimmel' : (it.difference < 0 ? `még ${-it.difference} db hiányzik` : `${it.difference} db többlet`);
+  box.appendChild(el('div', { class: 'result-panel' }, [
+    el('div', { class: 'product-head' }, [
+      el('div', {}, [
+        el('h2', {}, it.name || it.sku),
+        el('div', { class: 'product-meta' }, `SKU: ${it.sku}   ·   EAN: ${it.ean || '—'}${it.product_id ? '' : '   ·   nincs a termékek között!'}`),
+      ]),
+      el('div', { class: 'stock-badge' }, `${it.counted_qty} / ${it.expected_qty} db`),
+    ]),
+    el('p', { class: 'hint' }, [
+      el('strong', { style: it.difference < 0 ? 'color:var(--bad)' : it.difference > 0 ? 'color:#8a5a00' : 'color:var(--ok)' }, diffText),
+      note ? `   ·   ${note}` : '',
+    ]),
+  ]));
+}
+
+const rcScanInput = document.getElementById('rc-scan');
+
+async function rcScan(delta) {
+  const code = rcScanInput.value.trim();
+  if (!code) return;
+  try {
+    const it = await api('POST', `/api/receipts/${currentReceiptId}/scan`, { code, delta });
+    renderRcLast(it, it.not_on_list ? 'Ez a termék nem szerepelt a szállítólevélen!' : '');
+    if (it.not_on_list) toast('Nem szerepelt a szállítólevélen — többletként rögzítve.', 'err');
+    await refreshReceipt();
+  } catch (err) {
+    toast(err.message, 'err');
+    document.getElementById('rc-last').innerHTML = '';
+    document.getElementById('rc-last').appendChild(el('div', { class: 'scan-feedback err' }, err.message));
+  }
+  checkWatchlist(code);
+  rcScanInput.value = '';
+  rcScanInput.focus();
+}
+
+rcScanInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') rcScan(1); });
+document.querySelectorAll('[data-rc-qty]').forEach((btn) => {
+  btn.addEventListener('click', () => rcScan(parseInt(btn.dataset.rcQty, 10)));
+});
+
+document.getElementById('btn-rc-undo').addEventListener('click', async () => {
+  try {
+    const it = await api('POST', `/api/receipts/${currentReceiptId}/undo`, {});
+    renderRcLast(it, 'visszavonva');
+    await refreshReceipt();
+  } catch (err) { toast(err.message, 'err'); }
+  rcScanInput.focus();
+});
+
+document.getElementById('btn-rc-close').addEventListener('click', async () => {
+  try {
+    const data = await api('GET', `/api/receipts/${currentReceiptId}`);
+    const diffs = data.items.filter((it) => it.product_id && it.difference !== 0);
+    if (!window.confirm(`Lezárod az átvételt? Utána nem lehet tovább beolvasni.\n\nEltérő tételek: ${diffs.length}. Még nem beolvasott tételek: ${data.summary.unchecked}.`)) return;
+    let correct = false;
+    if (diffs.length) {
+      const net = diffs.reduce((a, it) => a + it.difference, 0);
+      correct = window.confirm(
+        `Rávezessem az eltéréseket a készletre?\n\nAz import a szállítólevél szerinti mennyiséget már hozzáadta. `
+        + `"OK": a készlet a ténylegesen beolvasott mennyiséghez igazodik (${diffs.length} tétel, összesen ${net > 0 ? '+' : ''}${net} db). `
+        + `A be nem olvasott tételek hiánynak számítanak. "Mégse": a készlet marad a szállítólevél szerinti.`);
+    }
+    const res = await api('POST', `/api/receipts/${currentReceiptId}/close`, { correct_stock: correct });
+    toast(correct ? `Átvétel lezárva, ${res.changes.length} tétel készlete javítva.` : 'Átvétel lezárva.');
+    await refreshReceipt();
+  } catch (err) { toast(err.message, 'err'); }
+});

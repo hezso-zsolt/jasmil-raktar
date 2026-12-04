@@ -6,6 +6,25 @@ oldali sávjában (a "Jasmil" felirat alatt) is megjelenik.
 
 ---
 
+## 1.46.0 — Átvétel: beérkezett szállítmány ellenőrzése
+
+- Új **Átvétel** menüpont. Egy átvételt a legutóbbi termékimportból vagy
+  ugyanannak a CSV-nek a feltöltésével lehet indítani, és csak a szállítmány
+  tételeit tartalmazza, a szállítólevél szerinti **várt mennyiséggel**. Így
+  egy utánrendelt termék régi készlete nem jelenik meg hiányként (a Leltárral
+  ellentétben, ami a teljes készlettel hasonlít össze).
+- Vonalkóddal vagy cikkszámmal beolvasva élőben látszik, mi stimmel, mi
+  hiányzik és mi a többlet. Ami nem szerepelt a szállítólevélen, azt az app
+  külön jelzi, és többletként rögzíti. +1 / +10 / −1, kézi módosítás és
+  visszavonás is van, a globális vonalkódolvasó-figyelő ide is irányít.
+- Az **Elhelyezésre vár** szűrő és oszlop mutatja, miből mennyit kell még
+  dobozba tenni (beolvasott mennyiség − az átvétel indítása óta elhelyezett).
+- Lezáráskor választható, hogy az eltérés (beolvasott − várt) rávezetődjön-e
+  a termékek elméleti készletére. Az átvétel CSV-be is exportálható.
+- A régi „Leltár / átvétel” menüpont neve mostantól **Leltár**.
+
+---
+
 ## 1.45.0 — Termékimport: a készlet hozzáadódik (utánrendelés)
 
 - A **termékimport** a táblázat `keszlet` oszlopát mostantól **hozzáadja** a

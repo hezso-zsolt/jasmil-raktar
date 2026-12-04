@@ -1,6 +1,5 @@
 const express = require('express');
 const multer = require('multer');
-const { parse } = require('csv-parse/sync');
 const { stringify } = require('csv-stringify/sync');
 const crypto = require('crypto');
 const db = require('../db/database');
@@ -8,12 +7,7 @@ const db = require('../db/database');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
-function detectDelimiter(text) {
-  const firstLine = text.split(/\r?\n/, 1)[0] || '';
-  const semis = (firstLine.match(/;/g) || []).length;
-  const commas = (firstLine.match(/,/g) || []).length;
-  return semis > commas ? ';' : ',';
-}
+const { parseCsvText } = require('../lib/productCsv');
 
 // Termékadatok importja Excel/CSV-ből (27. pont)
 // Elvárt oszlopok (kis-nagybetű független, a Shoprenter-export elnevezéseivel is kompatibilis):
@@ -37,14 +31,7 @@ router.post('/products/import', upload.single('file'), (req, res) => {
 
   let records;
   try {
-    const text = req.file.buffer.toString('utf8');
-    records = parse(text, {
-      columns: true,
-      skip_empty_lines: true,
-      trim: true,
-      delimiter: detectDelimiter(text),
-      bom: true,
-    });
+    records = parseCsvText(req.file.buffer.toString('utf8'));
   } catch (e) {
     return res.status(400).json({ error: 'A fájl nem olvasható be CSV-ként: ' + e.message });
   }
@@ -157,8 +144,13 @@ router.post('/products/import', upload.single('file'), (req, res) => {
     return res.status(409).json({ error: 'Import közben hiba történt (valószínűleg ütköző EAN): ' + e.message });
   }
 
-  if (result.imported || result.updated) db.prepare(`INSERT INTO product_imports (file_hash, file_name, rows_total, stock_added) VALUES (?, ?, ?, ?)`)
-    .run(fileHash, req.file.originalname || null, result.total, result.stockAdded);
+  // A fájl tartalmát is eltesszük, hogy az Átvétel nézetben közvetlenül
+  // ebből az importból lehessen átvételt indítani.
+  if (result.imported || result.updated) {
+    const info = db.prepare(`INSERT INTO product_imports (file_hash, file_name, rows_total, stock_added, content) VALUES (?, ?, ?, ?, ?)`)
+      .run(fileHash, req.file.originalname || null, result.total, result.stockAdded, req.file.buffer.toString('utf8'));
+    result.importId = Number(info.lastInsertRowid);
+  }
 
   res.json(result);
 });

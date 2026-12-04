@@ -345,6 +345,42 @@ CREATE TABLE IF NOT EXISTS product_imports (
   file_name TEXT,
   rows_total INTEGER,
   stock_added INTEGER,
+  content TEXT,                         -- a betöltött CSV szövege (átvétel indításához)
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_product_imports_hash ON product_imports(file_hash);
+
+-- Átvétel: egy beérkezett szállítmány tételenkénti ellenőrzése a
+-- szállítólevél (import CSV) várt mennyiségeivel szemben. A Leltártól
+-- eltérően csak a szállítmány tételeit tartalmazza.
+CREATE TABLE IF NOT EXISTS receipts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  import_id INTEGER REFERENCES product_imports(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'nyitott',   -- 'nyitott' | 'lezart'
+  stock_corrected INTEGER NOT NULL DEFAULT 0, -- lezáráskor rávezettük-e az eltérést a készletre
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  closed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS receipt_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  receipt_id INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  sku TEXT NOT NULL,
+  ean TEXT,
+  name TEXT,
+  expected_qty INTEGER NOT NULL DEFAULT 0,  -- szállítólevél szerint
+  counted_qty INTEGER NOT NULL DEFAULT 0,   -- ténylegesen beolvasva
+  last_scanned_at TEXT,
+  UNIQUE (receipt_id, sku)
+);
+CREATE INDEX IF NOT EXISTS idx_receipt_items_receipt ON receipt_items(receipt_id);
+
+CREATE TABLE IF NOT EXISTS receipt_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  receipt_id INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES receipt_items(id) ON DELETE CASCADE,
+  delta INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
