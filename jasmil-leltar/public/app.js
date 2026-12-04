@@ -1361,7 +1361,7 @@ document.getElementById('btn-import').addEventListener('click', async () => {
     }
 
     resultBox.className = 'scan-feedback ok';
-    let msg = `✓ Feldolgozva: ${data.total} sor. Új termék: ${data.imported}. Meglévő frissítve: ${data.updated}. Készlethez hozzáadva összesen: ${data.stockAdded} db.`;
+    let msg = `✓ Feldolgozva: ${data.total} sor. Új termék: ${data.imported}. Meglévő frissítve: ${data.updated}. Készletváltozás összesen: ${data.stockAdded > 0 ? '+' : ''}${data.stockAdded} db.`;
     if (data.skipped.length) msg += ` Kihagyva: ${data.skipped.length} sor.`;
     resultBox.textContent = msg;
 
@@ -1381,7 +1381,7 @@ document.getElementById('btn-import').addEventListener('click', async () => {
         el('td', {}, c.sku),
         el('td', {}, c.name || ''),
         el('td', {}, c.isNew ? 'új' : String(c.from)),
-        el('td', {}, '+' + c.added),
+        el('td', {}, (c.added > 0 ? '+' : '') + c.added),
         el('td', {}, String(c.to)),
       ]));
       resultBox.appendChild(el('div', { class: 'table-wrap', style: 'margin-top:10px' }, [

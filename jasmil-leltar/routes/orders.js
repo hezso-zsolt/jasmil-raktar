@@ -582,6 +582,12 @@ router.post('/:id/deduct-stock', (req, res) => {
           `INSERT INTO stock_movements (product_id, source_box_id, dest_box_id, qty, operation)
            VALUES (?, NULL, ?, ?, 'bevetelezes')`
         ).run(d.product_id, d.box_id, d.qty);
+        // Az elméleti készletet csak akkor adjuk vissza, ha a könyvelés le
+        // is vonta (az 1.47.0 előtti könyvelések még nem vonták le).
+        if (d.theoretical_adjusted) {
+          db.prepare(`UPDATE products SET theoretical_stock = theoretical_stock + ?, updated_at = datetime('now') WHERE id = ?`)
+            .run(d.qty, d.product_id);
+        }
       }
       db.prepare(`DELETE FROM order_stock_deductions WHERE order_id = ?`).run(order.id);
       db.prepare(`UPDATE shoprenter_orders SET stock_deducted_at = NULL, updated_at = datetime('now') WHERE id = ?`).run(order.id);
@@ -649,8 +655,12 @@ router.post('/:id/deduct-stock', (req, res) => {
         p.box_id
       );
       db.prepare(
-        `INSERT INTO order_stock_deductions (order_id, product_id, box_id, qty) VALUES (?, ?, ?, ?)`
+        `INSERT INTO order_stock_deductions (order_id, product_id, box_id, qty, theoretical_adjusted) VALUES (?, ?, ?, ?, 1)`
       ).run(order.id, p.product_id, p.box_id, p.qty);
+      // Az eladott darab az elméleti készletből is lekerül, így az együtt
+      // mozog a Shoprenter készletével.
+      db.prepare(`UPDATE products SET theoretical_stock = MAX(0, theoretical_stock - ?), updated_at = datetime('now') WHERE id = ?`)
+        .run(p.qty, p.product_id);
       db.prepare(
         `INSERT INTO stock_movements (product_id, source_box_id, dest_box_id, qty, operation)
          VALUES (?, ?, NULL, ?, 'kivetel')`
