@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { parse } = require('csv-parse/sync');
 const { stringify } = require('csv-stringify/sync');
+const crypto = require('crypto');
 const db = require('../db/database');
 
 const router = express.Router();
@@ -20,6 +21,19 @@ function detectDelimiter(text) {
 // suly_g/gramm (vagy suly_kg/suly) - opcionális, a csomagsúly-számításhoz
 router.post('/products/import', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Nincs feltöltött fájl.' });
+
+  // Ugyanaz a fájl másodszor: a készlet duplán nőne, ezért csak kifejezett
+  // megerősítéssel (force=1) engedjük.
+  const fileHash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
+  const force = req.body && (req.body.force === '1' || req.body.force === 'true');
+  const prev = db.prepare(`SELECT datetime(created_at, 'localtime') AS created_at, file_name FROM product_imports WHERE file_hash = ? ORDER BY id DESC LIMIT 1`).get(fileHash);
+  if (prev && !force) {
+    return res.status(409).json({
+      error: `Ezt a fájlt már importáltad (${prev.created_at}). Újra betöltve a készlet még egyszer hozzáadódna.`,
+      duplicate: true,
+      previous: prev,
+    });
+  }
 
   let records;
   try {
@@ -42,27 +56,32 @@ router.post('/products/import', upload.single('file'), (req, res) => {
     return undefined;
   };
 
-  const result = { imported: 0, updated: 0, skipped: [], total: records.length };
+  const result = { imported: 0, updated: 0, skipped: [], total: records.length, stockAdded: 0, stockChanges: [] };
   const seenSku = new Set();
   const seenEan = new Set();
 
-  // A weight_g (tömeg grammban) opcionális: ha a CSV-ben nincs súly oszlop,
-  // a meglévő értéket NEM írjuk felül nullra - így egy sima készlet-import
-  // nem törli a korábban feltöltött súlyokat.
-  const upsert = db.prepare(
+  // A készlet (keszlet) MINDIG hozzáadódik a meglévő elméleti készlethez,
+  // sosem írja felül - így utánrendelés is biztonságosan importálható.
+  // Meglévő terméknél az üres mezők (név, kategória, méret, szín, EAN, súly)
+  // nem írják felül a korábbi értéket, így egy utánrendelés-táblázatban elég
+  // a cikkszám és a beérkezett mennyiség.
+  const insertProduct = db.prepare(
     `INSERT INTO products (sku, ean, name, category, size, color, weight_g, theoretical_stock)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(sku) DO UPDATE SET
-       ean = COALESCE(excluded.ean, products.ean), name = excluded.name, category = excluded.category,
-       size = excluded.size, color = excluded.color,
-       weight_g = COALESCE(excluded.weight_g, products.weight_g),
-       theoretical_stock = excluded.theoretical_stock,
-       updated_at = datetime('now')`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   );
+  const updateProduct = db.prepare(
+    `UPDATE products SET
+       ean = COALESCE(?, ean), name = COALESCE(?, name), category = COALESCE(?, category),
+       size = COALESCE(?, size), color = COALESCE(?, color), weight_g = COALESCE(?, weight_g),
+       theoretical_stock = theoretical_stock + ?,
+       updated_at = datetime('now')
+     WHERE id = ?`
+  );
+  const blankToNull = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
 
   const tx = db.transaction(() => {
     records.forEach((row, idx) => {
-      const sku = pick(row, ['sku', 'cikkszam', 'cikkszám']);
+      const sku = blankToNull(pick(row, ['sku', 'cikkszam', 'cikkszám']));
       const eanRaw = pick(row, ['ean', 'vonalkod', 'vonalkód', 'gtin', 'barcode']);
       // Az Excel a hosszú vonalkódokat tudományos jelölésre alakítja
       // ("8.60507E+12"), amiből az eredeti szám NEM állítható vissza. Az ilyen
@@ -75,12 +94,12 @@ router.post('/products/import', upload.single('file'), (req, res) => {
         eanWarning = ean;
         ean = '';
       }
-      const name = pick(row, ['name', 'nev', 'név', 'megnevezes', 'megnevezés', 'termeknev', 'terméknév']);
-      const category = pick(row, ['category', 'kategoria', 'kategória']);
-      const size = pick(row, ['size', 'meret', 'méret']);
-      const color = pick(row, ['color', 'szin', 'szín']);
-      const stockRaw = pick(row, ['stock', 'keszlet', 'készlet', 'mennyiseg', 'mennyiség']);
-      const stock = parseInt(stockRaw, 10);
+      const name = blankToNull(pick(row, ['name', 'nev', 'név', 'megnevezes', 'megnevezés', 'termeknev', 'terméknév']));
+      const category = blankToNull(pick(row, ['category', 'kategoria', 'kategória']));
+      const size = blankToNull(pick(row, ['size', 'meret', 'méret']));
+      const color = blankToNull(pick(row, ['color', 'szin', 'szín']));
+      const stockRaw = blankToNull(pick(row, ['stock', 'keszlet', 'készlet', 'mennyiseg', 'mennyiség']));
+      const stock = stockRaw === null ? 0 : Number(stockRaw.replace(/\s/g, ''));
       // Súly: grammban vagy kilogrammban is megadható, a fejléc nevétől függően.
       const weightGRaw = pick(row, ['weight_g', 'suly_g', 'súly_g', 'tomeg_g', 'tömeg_g', 'gramm']);
       const weightKgRaw = pick(row, ['weight_kg', 'suly_kg', 'súly_kg', 'tomeg_kg', 'tömeg_kg', 'suly', 'súly', 'tomeg', 'tömeg', 'weight']);
@@ -96,9 +115,18 @@ router.post('/products/import', upload.single('file'), (req, res) => {
       const rowNum = idx + 2; // fejléc + 1-alapú index
 
       if (!sku) return result.skipped.push({ row: rowNum, reason: 'Hiányzó SKU.' });
-      if (!name) return result.skipped.push({ row: rowNum, sku, reason: 'Hiányzó terméknév.' });
+      if (!Number.isInteger(stock) || stock < 0) {
+        return result.skipped.push({ row: rowNum, sku, reason: `Hibás készlet: "${stockRaw}" (nem-negatív egész szám kell).` });
+      }
       if (seenSku.has(sku)) return result.skipped.push({ row: rowNum, sku, reason: 'Duplikált SKU a fájlon belül.' });
       if (ean && seenEan.has(ean)) return result.skipped.push({ row: rowNum, sku, reason: 'Duplikált EAN a fájlon belül.' });
+
+      const existing = db.prepare(`SELECT id, name, theoretical_stock FROM products WHERE sku = ?`).get(sku);
+      if (!existing && !name) return result.skipped.push({ row: rowNum, sku, reason: 'Új termékhez a terméknév kötelező.' });
+      if (ean) {
+        const eanOwner = db.prepare(`SELECT sku FROM products WHERE ean = ? AND sku <> ?`).get(ean, sku);
+        if (eanOwner) return result.skipped.push({ row: rowNum, sku, reason: `Ez az EAN (${ean}) már a(z) ${eanOwner.sku} cikkszámú terméké.` });
+      }
 
       seenSku.add(sku);
       if (ean) seenEan.add(ean);
@@ -108,10 +136,18 @@ router.post('/products/import', upload.single('file'), (req, res) => {
         if (!result.eanIgnoredExample) result.eanIgnoredExample = { sku, value: eanWarning };
       }
 
-      const existing = db.prepare(`SELECT id FROM products WHERE sku = ?`).get(sku);
-      upsert.run(sku, ean || null, name, category || null, size || null, color || null, weightG, Number.isFinite(stock) ? stock : 0);
-      if (existing) result.updated++;
-      else result.imported++;
+      if (existing) {
+        updateProduct.run(ean || null, name, category, size, color, weightG, stock, existing.id);
+        result.updated++;
+        if (stock > 0) {
+          result.stockChanges.push({ sku, name: name || existing.name, added: stock, from: existing.theoretical_stock, to: existing.theoretical_stock + stock, isNew: false });
+        }
+      } else {
+        insertProduct.run(sku, ean || null, name, category, size, color, weightG, stock);
+        result.imported++;
+        if (stock > 0) result.stockChanges.push({ sku, name, added: stock, from: 0, to: stock, isNew: true });
+      }
+      result.stockAdded += stock;
     });
   });
 
@@ -120,6 +156,9 @@ router.post('/products/import', upload.single('file'), (req, res) => {
   } catch (e) {
     return res.status(409).json({ error: 'Import közben hiba történt (valószínűleg ütköző EAN): ' + e.message });
   }
+
+  if (result.imported || result.updated) db.prepare(`INSERT INTO product_imports (file_hash, file_name, rows_total, stock_added) VALUES (?, ?, ?, ?)`)
+    .run(fileHash, req.file.originalname || null, result.total, result.stockAdded);
 
   res.json(result);
 });
@@ -185,8 +224,10 @@ router.get('/products/export', (req, res) => {
   // fájl visszatöltése tönkretenné a vonalkódokat. Mivel a súlyok kitöltéséhez
   // az EAN-ra nincs szükség, ki sem küldjük. (A termékeket a cikkszám
   // azonosítja, a visszatöltés az alapján párosít.)
+  // A készlet sincs benne: az import a készletet HOZZÁADJA a meglévőhöz, így
+  // egy készletoszlopos fájl visszatöltése megduplázná a készletet.
   const rows = db
-    .prepare(`SELECT sku, name, category, size, color, weight_g, theoretical_stock FROM products ORDER BY name`)
+    .prepare(`SELECT sku, name, category, size, color, weight_g FROM products ORDER BY name`)
     .all()
     .map((p) => ({
       cikkszam: p.sku,
@@ -195,7 +236,6 @@ router.get('/products/export', (req, res) => {
       meret: p.size || '',
       szin: p.color || '',
       suly_g: p.weight_g === null || p.weight_g === undefined ? '' : p.weight_g,
-      keszlet: p.theoretical_stock,
     }));
 
   const csv = stringify(rows, { header: true, delimiter: ';' });

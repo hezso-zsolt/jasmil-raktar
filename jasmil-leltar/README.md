@@ -280,7 +280,9 @@ viszi át őket.
 - **Import / export** — termékadatok CSV-importja (Shoprenter-exporttal
   kompatibilis oszlopnevekkel: sku/cikkszam, ean/vonalkod, name/nev,
   category/kategoria, size/meret, color/szin, stock/keszlet), duplikáció- és
-  hiányzó mező-ellenőrzéssel; raktári elhelyezés és dobozok CSV-exportja
+  hiányzó mező-ellenőrzéssel. A készlet oszlop **hozzáadódik** a meglévő
+  készlethez (utánrendelés), az üres mezők nem írják felül a korábbi értéket,
+  és ugyanaz a fájl csak megerősítéssel tölthető be kétszer; raktári elhelyezés és dobozok CSV-exportja
   (27–28. pont).
 - **Áttekintés** — raktár-kihasználtság, nem elhelyezett termékek száma,
   legutóbbi készletmozgások naplója, a napló teljes ürítésének lehetőségével

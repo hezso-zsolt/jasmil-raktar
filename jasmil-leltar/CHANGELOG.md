@@ -6,6 +6,26 @@ oldali sávjában (a "Jasmil" felirat alatt) is megjelenik.
 
 ---
 
+## 1.45.0 — Termékimport: a készlet hozzáadódik (utánrendelés)
+
+- A **termékimport** a táblázat `keszlet` oszlopát mostantól **hozzáadja** a
+  meglévő elméleti készlethez, sosem írja felül. Így az új termékek és az
+  utánrendelések ugyanabban a fájlban importálhatók.
+- Meglévő terméknél elég a cikkszám és a mennyiség: az üresen hagyott mezők
+  (név, kategória, méret, szín, EAN, súly) nem törlődnek. Új terméknél a név
+  továbbra is kötelező.
+- Ha ugyanazt a fájlt másodszor is betöltenéd, az app figyelmeztet, és csak
+  megerősítés után importálja újra (különben a készlet duplán nőne).
+- Az import eredménye táblázatban mutatja, melyik cikkszám készlete mennyiről
+  mennyire változott. Kimarad a sor, ha a készlet nem egész szám, vagy ha az
+  EAN már egy másik termékhez tartozik.
+- A hibás (Excel által elrontott) vonalkódokról szóló figyelmeztetés most már
+  meg is jelenik az import eredményében.
+- A **Termékek + súlyok export** már nem tartalmaz készletoszlopot, hogy a
+  súlyok visszatöltése ne duplázza meg a készletet.
+
+---
+
 ## 1.44.4 — Rendelések sorrendje azonosító szerint
 
 - A **Rendelések** lista mostantól a **Shoprenter rendelésazonosító**

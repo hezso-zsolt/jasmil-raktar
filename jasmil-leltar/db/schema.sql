@@ -335,3 +335,16 @@ CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Termékimportok naplója: a fájl tartalmának ujjlenyomata alapján az app
+-- figyelmeztet, ha ugyanazt a fájlt másodszor is betöltenék (az import a
+-- készletet hozzáadja, így a dupla import duplán növelné).
+CREATE TABLE IF NOT EXISTS product_imports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_hash TEXT NOT NULL,
+  file_name TEXT,
+  rows_total INTEGER,
+  stock_added INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_product_imports_hash ON product_imports(file_hash);
