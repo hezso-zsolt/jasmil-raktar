@@ -6,6 +6,20 @@ oldali sávjában (a "Jasmil" felirat alatt) is megjelenik.
 
 ---
 
+## 1.47.0 — Az eladás az elméleti készletet is csökkenti
+
+- A **Készletcsökkentés könyvelése** (Rendelések) mostantól a dobozok mellett
+  a termék **elméleti készletéből** is levonja az eladott darabot, a
+  visszavonás pedig visszaadja. Eddig csak a dobozokból vont le, ezért az
+  elméleti készlet idővel elcsúszott a Shoprenterhez képest. A korábban
+  könyvelt rendelések visszavonása az elméleti készlethez nem nyúl, mert
+  azok annak idején nem is vonták le.
+- A termékimportban a `keszlet` oszlopban **negatív szám** is megadható:
+  ez a meglévő elméleti készletet csökkenti (korrekció, 0 alá nem megy).
+  Új terméknél továbbra sem lehet negatív.
+
+---
+
 ## 1.46.1 — Átvétel: utólag importált termékek felismerése
 
 - Ha az átvételt a termékimport **előtt** indítottad, a tételeknél „nincs a

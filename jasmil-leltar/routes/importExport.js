@@ -60,7 +60,7 @@ router.post('/products/import', upload.single('file'), (req, res) => {
     `UPDATE products SET
        ean = COALESCE(?, ean), name = COALESCE(?, name), category = COALESCE(?, category),
        size = COALESCE(?, size), color = COALESCE(?, color), weight_g = COALESCE(?, weight_g),
-       theoretical_stock = theoretical_stock + ?,
+       theoretical_stock = MAX(0, theoretical_stock + ?),
        updated_at = datetime('now')
      WHERE id = ?`
   );
@@ -102,14 +102,17 @@ router.post('/products/import', upload.single('file'), (req, res) => {
       const rowNum = idx + 2; // fejléc + 1-alapú index
 
       if (!sku) return result.skipped.push({ row: rowNum, reason: 'Hiányzó SKU.' });
-      if (!Number.isInteger(stock) || stock < 0) {
-        return result.skipped.push({ row: rowNum, sku, reason: `Hibás készlet: "${stockRaw}" (nem-negatív egész szám kell).` });
+      // Negatív szám = korrekció (csökkentés), pl. ha egy elcsúszott
+      // elméleti készletet kell lejjebb venni.
+      if (!Number.isInteger(stock)) {
+        return result.skipped.push({ row: rowNum, sku, reason: `Hibás készlet: "${stockRaw}" (egész szám kell).` });
       }
       if (seenSku.has(sku)) return result.skipped.push({ row: rowNum, sku, reason: 'Duplikált SKU a fájlon belül.' });
       if (ean && seenEan.has(ean)) return result.skipped.push({ row: rowNum, sku, reason: 'Duplikált EAN a fájlon belül.' });
 
       const existing = db.prepare(`SELECT id, name, theoretical_stock FROM products WHERE sku = ?`).get(sku);
       if (!existing && !name) return result.skipped.push({ row: rowNum, sku, reason: 'Új termékhez a terméknév kötelező.' });
+      if (!existing && stock < 0) return result.skipped.push({ row: rowNum, sku, reason: 'Új termék készlete nem lehet negatív.' });
       if (ean) {
         const eanOwner = db.prepare(`SELECT sku FROM products WHERE ean = ? AND sku <> ?`).get(ean, sku);
         if (eanOwner) return result.skipped.push({ row: rowNum, sku, reason: `Ez az EAN (${ean}) már a(z) ${eanOwner.sku} cikkszámú terméké.` });
@@ -126,8 +129,8 @@ router.post('/products/import', upload.single('file'), (req, res) => {
       if (existing) {
         updateProduct.run(ean || null, name, category, size, color, weightG, stock, existing.id);
         result.updated++;
-        if (stock > 0) {
-          result.stockChanges.push({ sku, name: name || existing.name, added: stock, from: existing.theoretical_stock, to: existing.theoretical_stock + stock, isNew: false });
+        if (stock !== 0) {
+          result.stockChanges.push({ sku, name: name || existing.name, added: stock, from: existing.theoretical_stock, to: Math.max(0, existing.theoretical_stock + stock), isNew: false });
         }
       } else {
         insertProduct.run(sku, ean || null, name, category, size, color, weightG, stock);

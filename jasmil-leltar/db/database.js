@@ -58,6 +58,8 @@ ensureColumn('invoices', 'billing_month', 'TEXT');
 ensureColumn('suppliers', 'bank_account', 'TEXT');
 // Termékimport: a betöltött CSV szövege, hogy átvétel indítható legyen belőle.
 ensureColumn('product_imports', 'content', 'TEXT');
+// Rendelés-könyvelés: levonta-e az elméleti készletet is (1.47.0-tól igen).
+ensureColumn('order_stock_deductions', 'theoretical_adjusted', 'INTEGER NOT NULL DEFAULT 0');
 
 // Kis "polyfill", hogy a routes/ fájlokban használt better-sqlite3-stílusú
 // db.transaction(fn) API tovább működjön, csak sima BEGIN/COMMIT/ROLLBACK-kal.
