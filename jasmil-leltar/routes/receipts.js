@@ -34,14 +34,21 @@ function receiptItems(receipt) {
     `SELECT COALESCE(SUM(qty), 0) AS q FROM stock_movements
      WHERE product_id = ? AND operation = 'bevetelezes' AND created_at >= ?`
   );
+  // Melyik dobozban van már ebből a termékből (utánrendelésnél ide érdemes
+  // tenni az új darabokat is).
+  const boxesStmt = db.prepare(
+    `SELECT box_id, qty FROM placements WHERE product_id = ? AND qty > 0 ORDER BY qty DESC, box_id`
+  );
   return items.map((it) => {
     const placed = it.product_id ? placedStmt.get(it.product_id, receipt.created_at).q : 0;
+    const boxes = it.product_id ? boxesStmt.all(it.product_id) : [];
     const base = it.counted_qty || 0;
     return {
       ...it,
       difference: it.counted_qty - it.expected_qty,
       checked: !!it.last_scanned_at,
       placed_since: placed,
+      boxes,
       to_place: Math.max(0, base - placed),
     };
   });
@@ -167,6 +174,7 @@ router.get('/:id/export', (req, res) => {
     elteres: it.difference,
     elhelyezve: it.placed_since,
     elhelyezesre_var: it.to_place,
+    dobozok: it.boxes.map((b) => `${b.box_id} (${b.qty} db)`).join(', '),
   }));
   const csv = stringify(rows, { header: true, delimiter: ';' });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
