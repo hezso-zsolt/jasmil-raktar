@@ -1325,23 +1325,64 @@ document.getElementById('btn-import').addEventListener('click', async () => {
   const resultBox = document.getElementById('import-result');
   if (!fileInput.files.length) return toast('Válassz ki egy CSV fájlt.', 'err');
 
-  const formData = new FormData();
-  formData.append('file', fileInput.files[0]);
-
-  try {
+  const doImport = async (force) => {
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    if (force) formData.append('force', '1');
     const res = await fetch('/api/io/products/import', { method: 'POST', body: formData });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Import hiba.');
+    if (!res.ok) {
+      const err = new Error(data.error || 'Import hiba.');
+      err.data = data;
+      throw err;
+    }
+    return data;
+  };
+
+  try {
+    let data;
+    try {
+      data = await doImport(false);
+    } catch (err) {
+      if (!(err.data && err.data.duplicate)) throw err;
+      if (!window.confirm(err.message + '\n\nBiztosan újra importálod?')) {
+        resultBox.className = 'scan-feedback err';
+        resultBox.textContent = 'Import megszakítva: ezt a fájlt már betöltötted korábban.';
+        return;
+      }
+      data = await doImport(true);
+    }
 
     resultBox.className = 'scan-feedback ok';
-    let msg = `✓ Feldolgozva: ${data.total} sor. Új: ${data.imported}. Frissítve: ${data.updated}.`;
+    let msg = `✓ Feldolgozva: ${data.total} sor. Új termék: ${data.imported}. Meglévő frissítve: ${data.updated}. Készlethez hozzáadva összesen: ${data.stockAdded} db.`;
     if (data.skipped.length) msg += ` Kihagyva: ${data.skipped.length} sor.`;
     resultBox.textContent = msg;
+
+    if (data.eanIgnored) {
+      resultBox.appendChild(el('div', { style: 'margin-top:8px; font-size:12.5px; color:var(--bad)' },
+        `${data.eanIgnored} sorban a vonalkód hibás formátumú volt (pl. ${data.eanIgnoredExample.sku}: "${data.eanIgnoredExample.value}"), ezeknél az EAN nem került be. Az Excelben a vonalkód oszlopot Szöveg formátumra kell állítani.`));
+    }
 
     if (data.skipped.length) {
       const list = el('ul', { style: 'margin-top:8px; font-size:12.5px; color:var(--bad)' },
         data.skipped.slice(0, 20).map((s) => el('li', {}, `${s.row}. sor${s.sku ? ' (' + s.sku + ')' : ''}: ${s.reason}`)));
       resultBox.appendChild(list);
+    }
+
+    if (data.stockChanges && data.stockChanges.length) {
+      const rows = data.stockChanges.map((c) => el('tr', {}, [
+        el('td', {}, c.sku),
+        el('td', {}, c.name || ''),
+        el('td', {}, c.isNew ? 'új' : String(c.from)),
+        el('td', {}, '+' + c.added),
+        el('td', {}, String(c.to)),
+      ]));
+      resultBox.appendChild(el('div', { class: 'table-wrap', style: 'margin-top:10px' }, [
+        el('table', { class: 'table' }, [
+          el('thead', {}, [el('tr', {}, ['Cikkszám', 'Név', 'Korábbi', 'Hozzáadva', 'Új készlet'].map((h) => el('th', {}, h)))]),
+          el('tbody', {}, rows),
+        ]),
+      ]));
     }
     toast('Import kész.');
   } catch (err) {

@@ -577,6 +577,7 @@
         <div class="card">
           <h2>Termékadatok importja</h2>
           <p class="hint">CSV vagy Excelből mentett CSV fájl, oszlopok: sku/cikkszam, ean/vonalkod, name/nev, category/kategoria, size/meret, color/szin, stock/keszlet, suly_g (opcionális).</p>
+          <p class="hint"><strong>A készlet mindig hozzáadódik</strong> a meglévőhöz, sosem íródik felül, így utánrendelés is importálható. Meglévő terméknél elég a cikkszám és a mennyiség, az üresen hagyott mezők nem változnak. Új terméknél a név is kötelező. Ugyanazt a fájlt másodszor csak megerősítés után tölti be.</p>
           <p class="hint">Súlyok feltöltéséhez: töltsd le jobbra a <strong>Termékek + súlyok export</strong> fájlt, töltsd ki benne a <code>suly_g</code> oszlopot, és töltsd vissza itt. Az üresen hagyott súlyok nem íródnak felül, így több körben is haladhatsz.</p>
           <input type="file" id="import-file" accept=".csv" />
           <button class="btn btn-primary" id="btn-import">Importálás</button>
