@@ -25,7 +25,11 @@
       </button>
       <button class="nav-item" data-view="inventory">
         <svg viewBox="0 0 24 24"><path d="M4 4h16v4H4V4zm0 6h16v10H4V10zm3 2v2h4v-2H7z"/></svg>
-        Leltár / átvétel
+        Leltár
+      </button>
+      <button class="nav-item" data-view="receipts">
+        <svg viewBox="0 0 24 24"><path d="M3 6h13v9H3V6zm13 3h3l2 3v3h-5V9zM6 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>
+        Átvétel
       </button>
       <button class="nav-item" data-view="placement">
         <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zm0 4l9 4 9-4v6l-9 4-9-4v-6z"/></svg>
@@ -151,6 +155,74 @@
         <div class="table-wrap">
 <table class="table" id="inventory-items-table">
           <thead><tr><th>#</th><th>SKU</th><th>EAN</th><th>Termék</th><th>Elméleti</th><th>Megszámolt</th><th>Eltérés</th><th>Ellenőrizve</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+</div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="view-receipts">
+      <div id="receipt-list">
+        <div class="card">
+          <h2>Új átvétel indítása</h2>
+          <p class="hint">Az átvétel csak a beérkezett szállítmány tételeit mutatja, a szállítólevél (import CSV) szerinti várt mennyiséggel. Beolvasod a darabokat, és látod, mi stimmel, mi hiányzik és mi a többlet. Ugyanaz a CSV használható, amit a Termékadatok importjánál betöltöttél.</p>
+          <div class="inline-form" style="flex-wrap:wrap; gap:10px">
+            <input id="rc-name" type="text" placeholder="Átvétel neve (pl. 2026-12-05 szállítmány)" style="min-width:260px" />
+            <select id="rc-import"><option value="">— korábbi import kiválasztása —</option></select>
+            <span class="hint" style="margin:0">vagy</span>
+            <input type="file" id="rc-file" accept=".csv" />
+            <button class="btn btn-primary" id="btn-new-receipt">+ Átvétel indítása</button>
+          </div>
+          <div id="rc-create-result" class="scan-feedback"></div>
+        </div>
+        <div class="panel-header"><h2>Átvételek</h2></div>
+        <div class="table-wrap">
+<table class="table" id="receipts-table">
+          <thead><tr><th>Név</th><th>Állapot</th><th>Létrehozva</th><th>Tétel</th><th>Várt / beolvasott db</th><th>Eltérés</th><th>Elhelyezésre vár</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+</div>
+      </div>
+
+      <div id="receipt-detail" class="hidden">
+        <button class="btn btn-ghost" id="btn-back-receipts">← Vissza az átvételekhez</button>
+        <div class="panel-header">
+          <h2 id="rc-title"></h2>
+          <div class="inline-form">
+            <a class="btn btn-ghost" id="btn-rc-export" href="#">Export CSV</a>
+            <button class="btn btn-danger-outline" id="btn-rc-close">Átvétel lezárása</button>
+          </div>
+        </div>
+        <div class="stat-grid" id="rc-stats"></div>
+
+        <div class="scan-panel" id="rc-scan-panel">
+          <label for="rc-scan">Termék EAN / cikkszám beolvasása</label>
+          <div class="scan-input-row">
+            <input id="rc-scan" class="scan-input" type="text" placeholder="Beolvasás vagy gépelés + Enter…" autocomplete="off" />
+            <button type="button" class="btn-camera" data-camera-target="rc-scan" title="Beolvasás kamerával">
+              <svg viewBox="0 0 24 24"><path d="M9 3l-1.5 2H4a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3.5L15 3H9zm3 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+            </button>
+          </div>
+          <div class="quick-actions">
+            <button class="btn btn-quick" data-rc-qty="1">+1 db</button>
+            <button class="btn btn-quick" data-rc-qty="10">+10 db</button>
+            <button class="btn btn-quick" data-rc-qty="-1">−1 db</button>
+            <button class="btn btn-ghost" id="btn-rc-undo">Utolsó visszavonása</button>
+          </div>
+        </div>
+        <div id="rc-last" class="scan-feedback"></div>
+
+        <div class="filter-row" id="rc-filters">
+          <button class="chip active" data-rc-filter="all">Összes</button>
+          <button class="chip" data-rc-filter="unchecked">Még nincs beolvasva</button>
+          <button class="chip" data-rc-filter="ok">Rendben</button>
+          <button class="chip" data-rc-filter="short">Hiány</button>
+          <button class="chip" data-rc-filter="over">Többlet / nem várt</button>
+          <button class="chip" data-rc-filter="toplace">Elhelyezésre vár</button>
+        </div>
+        <div class="table-wrap">
+<table class="table" id="rc-items-table">
+          <thead><tr><th>SKU</th><th>EAN</th><th>Termék</th><th>Várt</th><th>Beolvasva</th><th>Eltérés</th><th>Elhelyezve</th><th>Elhelyezésre vár</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
 </div>

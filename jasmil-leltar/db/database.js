@@ -56,6 +56,8 @@ ensureColumn('invoices', 'bank_account', 'TEXT');
 // A Havi áttekintésben kézzel megadható hónap (YYYY-MM); üresen a kiállítás hónapja számít.
 ensureColumn('invoices', 'billing_month', 'TEXT');
 ensureColumn('suppliers', 'bank_account', 'TEXT');
+// Termékimport: a betöltött CSV szövege, hogy átvétel indítható legyen belőle.
+ensureColumn('product_imports', 'content', 'TEXT');
 
 // Kis "polyfill", hogy a routes/ fájlokban használt better-sqlite3-stílusú
 // db.transaction(fn) API tovább működjön, csak sima BEGIN/COMMIT/ROLLBACK-kal.

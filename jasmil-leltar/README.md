@@ -252,6 +252,10 @@ viszi át őket.
   gyors "+10 db" / kézi korrekció / utolsó lépés visszavonása), élő
   eltérés-kijelzés, szűrés (nincs eltérés / hiány / többlet / nem ellenőrzött),
   CSV-export, munkamenet lezárása vagy törlése (6–9. pont).
+- **Átvétel** — beérkezett szállítmány ellenőrzése a szállítólevél (import
+  CSV) várt mennyiségeivel szemben, vonalkód-beolvasással: hiány, többlet,
+  nem várt tétel, és mi vár még elhelyezésre. Lezáráskor az eltérés
+  rávezethető az elméleti készletre.
 - **Elhelyezés** — termék dobozba helyezése, két doboz közti áthelyezés,
   készlet kivétele (rendelés-összekészítéshez), dobozonkénti,
   termékenkénti maximális kapacitás beállítása és ellenőrzése (11–19, 23. pont).
@@ -327,6 +331,7 @@ adatmodell felkészült a későbbi bővítésükre:
 | Doboz-újraszámolás | `POST /api/boxes/:boxId/recount/start`, `GET /api/boxes/:boxId/recount`, `POST /api/box-recounts/:id/scan`, `/set`, `/undo`, `/close`, `/apply`, `/cancel`, `GET /api/box-recounts/history` |
 | Rendelések | `GET /api/orders`, `POST /api/orders/import`, `GET /api/orders/:id/picking`, `POST /api/orders/:id/picked`, `POST /api/orders/:id/deduct-stock` (könyvelés / visszavonás), `POST /api/orders/calculate-weight`, `DELETE /api/orders/:id` |
 | Kvikk | `GET /api/kvikk/shipments/:orderId`, `POST /api/kvikk/shipments`, `POST /api/kvikk/shipments/bulk` (tömeges), `GET /api/kvikk/shipments/labels-zip?order_ids=` (ZIP), `GET /api/kvikk/couriers`, `GET /api/kvikk/couriers/preference`, `GET /api/kvikk/couriers/delivery-points`, `GET /api/reports/kvikk` (statisztika) |
+| Átvétel | `GET/POST /api/receipts`, `GET /api/receipts/imports`, `GET/DELETE /api/receipts/:id`, `GET /api/receipts/:id/export`, `POST /api/receipts/:id/scan`, `/set`, `/undo`, `/close` |
 | Leltár | `GET/POST /api/inventory/sessions`, `DELETE /api/inventory/sessions/:id`, `GET /api/inventory/sessions/:id/items`, `POST /scan`, `/set`, `/undo`, `/close` |
 | Riportok | `GET /api/reports/overview`, `/unplaced`, `/movements`, `DELETE /api/reports/movements` (napló ürítése) |
 | Verzió | `GET /api/version` |
