@@ -3763,13 +3763,16 @@ async function refreshReceipt() {
       el('td', { class: 'mono' }, String(it.expected_qty)),
       el('td', { class: 'mono' }, String(it.counted_qty)),
       el('td', {}, diffTag),
+      el('td', { class: 'mono' }, it.boxes && it.boxes.length
+        ? it.boxes.map((b) => `${b.box_id} (${b.qty})`).join(', ')
+        : el('span', { class: 'hint' }, 'még nincs dobozban')),
       el('td', { class: 'mono' }, String(it.placed_since)),
       el('td', { class: 'mono' }, it.to_place ? el('strong', {}, String(it.to_place)) : '0'),
       el('td', {}, currentReceiptOpen ? el('button', { class: 'btn btn-ghost btn-small', onclick: () => rcSetQty(it) }, 'Módosítás') : null),
     ]));
   });
   if (!visible.length) {
-    tbody.appendChild(el('tr', {}, el('td', { colspan: '9', class: 'hint' }, 'Nincs a szűrésnek megfelelő tétel.')));
+    tbody.appendChild(el('tr', {}, el('td', { colspan: '10', class: 'hint' }, 'Nincs a szűrésnek megfelelő tétel.')));
   }
 }
 
@@ -3807,6 +3810,9 @@ function renderRcLast(it, note) {
       el('strong', { style: it.difference < 0 ? 'color:var(--bad)' : it.difference > 0 ? 'color:#8a5a00' : 'color:var(--ok)' }, diffText),
       note ? `   ·   ${note}` : '',
     ]),
+    el('div', { class: 'rc-boxes' }, it.boxes && it.boxes.length
+      ? ['📦 Már van belőle: ', ...it.boxes.map((b) => el('span', { class: 'rc-box-chip' }, `${b.box_id} · ${b.qty} db`))]
+      : ['📦 Még egyik dobozban sincs belőle.']),
   ]));
 }
 

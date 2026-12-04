@@ -6,6 +6,16 @@ oldali sávjában (a "Jasmil" felirat alatt) is megjelenik.
 
 ---
 
+## 1.47.1 — Átvétel: melyik dobozban van már a termék
+
+- Az **Átvétel** táblázatában új oszlop mutatja, melyik dobozban van már az
+  adott termékből és mennyi (pl. `D-012 (4)`). Utánrendelésnél így látszik,
+  hova érdemes tenni az új darabokat. Ahol még egyik dobozban sincs, ott „még nincs dobozban” áll.
+- Beolvasáskor a termék alatt kiemelten megjelennek ezek a dobozok.
+- Az átvétel CSV-exportjában is benne vannak (`dobozok` oszlop).
+
+---
+
 ## 1.47.0 — Az eladás az elméleti készletet is csökkenti
 
 - A **Készletcsökkentés könyvelése** (Rendelések) mostantól a dobozok mellett

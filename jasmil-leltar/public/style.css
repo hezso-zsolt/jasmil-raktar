@@ -846,3 +846,7 @@ tr.verify-row-bad:hover td { background: var(--bad-bg); }
 .orders-issues { background: #FFF6DB; border: 1px solid #F0D68A; color: #6B4E00; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-size: 13.5px; line-height: 1.6; }
 .orders-issues a { cursor: pointer; text-decoration: underline; color: inherit; font-weight: 600; }
 .chip.chip-warn:not(.active) { border-color: #F0D68A; }
+
+/* Átvétel: meglévő dobozok kiemelése */
+.rc-boxes { margin-top: 10px; font-size: 15px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rc-box-chip { font-family: var(--font-mono); background: var(--warn-bg); color: #8a5a00; border-radius: 8px; padding: 4px 10px; font-size: 16px; }
