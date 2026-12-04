@@ -18,6 +18,17 @@ function getReceipt(id) {
 // Tételek a hozzájuk tartozó elhelyezési adatokkal. "Elhelyezve" = az
 // átvétel indítása óta dobozba tett (bevételezett) mennyiség.
 function receiptItems(receipt) {
+  // Ha az átvétel indításakor egy cikkszám még nem volt a termékek között
+  // (pl. az importot csak utána futtatták), most utólag hozzákötjük.
+  const unlinked = db.prepare(`SELECT id, sku FROM receipt_items WHERE receipt_id = ? AND product_id IS NULL`).all(receipt.id);
+  if (unlinked.length) {
+    const find = db.prepare(`SELECT id, ean, name FROM products WHERE sku = ?`);
+    const link = db.prepare(`UPDATE receipt_items SET product_id = ?, ean = COALESCE(?, ean), name = COALESCE(?, name) WHERE id = ?`);
+    for (const u of unlinked) {
+      const p = find.get(u.sku);
+      if (p) link.run(p.id, p.ean, p.name, u.id);
+    }
+  }
   const items = db.prepare(`SELECT * FROM receipt_items WHERE receipt_id = ? ORDER BY sku`).all(receipt.id);
   const placedStmt = db.prepare(
     `SELECT COALESCE(SUM(qty), 0) AS q FROM stock_movements

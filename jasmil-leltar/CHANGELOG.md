@@ -6,6 +6,15 @@ oldali sávjában (a "Jasmil" felirat alatt) is megjelenik.
 
 ---
 
+## 1.46.1 — Átvétel: utólag importált termékek felismerése
+
+- Ha az átvételt a termékimport **előtt** indítottad, a tételeknél „nincs a
+  termékek között” jelzés maradt akkor is, amikor a termékeket közben már
+  importáltad. Az átvétel mostantól minden megnyitáskor újra megkeresi a
+  cikkszámokat, így az import után a jelzés magától eltűnik.
+
+---
+
 ## 1.46.0 — Átvétel: beérkezett szállítmány ellenőrzése
 
 - Új **Átvétel** menüpont. Egy átvételt a legutóbbi termékimportból vagy
